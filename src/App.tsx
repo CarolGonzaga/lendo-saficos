@@ -140,6 +140,7 @@ function Header({ home = false }: { home?: boolean }) {
         {!home && <a href="https://www.lendosaficos.com.br/mapasaficobienal">
           Mapa Sáfico
         </a>}
+        <a href="https://maratona.lendosaficos.com.br/" target="_blank" rel="noopener noreferrer">Maratona de Natal</a>
         <a href="/blog">Blog</a>
       </nav>
     </header>

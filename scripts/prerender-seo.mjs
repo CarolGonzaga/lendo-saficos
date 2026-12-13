@@ -279,6 +279,7 @@ function renderHeader() {
         <a href="/clubedascolecionadoras">
           Clube das Colecionadoras
         </a>
+        <a href="https://maratona.lendosaficos.com.br/" target="_blank" rel="noopener noreferrer">Maratona de Natal</a>
         <a href="/blog">Blog</a>
       </nav>
     </header>
