@@ -52,7 +52,16 @@
 .cms-blocks :is(.cms-block-surface, .cms-rich-output) h2 { font-size: 32px; }
 .cms-blocks :is(.cms-block-surface, .cms-rich-output) h3 { font-size: 25px; }
 .cms-blocks .cms-block-surface { display: flow-root; }
-.cms-rich-edit-area .cms-rich-content { background: var(--blog-paper); min-height: 140px; }
+.cms-rich-edit-area {
+  max-height: clamp(140px, 42dvh, 460px);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  background: var(--blog-paper);
+}
+.cms-rich-edit-area .cms-rich-content { background: var(--blog-paper); min-height: clamp(140px, 30dvh, 260px); }
+.cms-rich-edit-area .cms-rich-content:focus-visible { outline-offset: -3px; }
+.cms-link-dialog { width: min(100% - 36px, 440px); }
+.cms-link-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cms-rich-toolbar button[aria-pressed="true"] { color: var(--blog-paper); background: var(--ink); border-color: var(--ink); }
 .cms-editorial-note { border: 1px solid var(--blog-border); border-radius: 12px; padding: 16px; background: var(--blog-tint); }
 .cms-blocks .product-card { grid-template-columns: minmax(0, min(125px, 34%)) minmax(0, 1fr); }

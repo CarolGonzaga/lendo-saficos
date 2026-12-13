@@ -2,7 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderBlocks, sanitize } from '../server/blog-html.mjs';
 import { isCanvasBox } from '../src/features/blog/canvas-layout.mjs';
+import { editorialFonts, editorialFontStylesheet, normalizeEditorialFont } from '../src/features/blog/editorial-fonts.mjs';
+import { cleanRichStyle } from '../src/features/blog/rich-policy.mjs';
 import { manipulate, defaultGrid } from '../src/features/blog/editor/canvas-geometry.ts';
+
+test('the editorial font catalog is available in the editor and survives both sanitizers', () => {
+  const stylesheets = new URL(editorialFontStylesheet).searchParams.getAll('family').map(value => value.split(':')[0]);
+  assert.ok(stylesheets.length >= 30);
+  assert.deepEqual(stylesheets.sort(), editorialFonts.filter(name => !['DM Sans', 'Playfair Display'].includes(name)).sort());
+  for (const name of editorialFonts) {
+    const style = `font-family:'${name}', sans-serif`;
+    assert.equal(cleanRichStyle(style), style);
+    assert.match(sanitize(`<span style="${style}">Texto</span>`), /font-family:/);
+    assert.equal(normalizeEditorialFont(`"${name}", sans-serif`), name);
+  }
+  const unsupported = 'font-family:"Fonte externa", serif';
+  assert.equal(cleanRichStyle(unsupported), '');
+  assert.doesNotMatch(sanitize(`<span style="${unsupported.replaceAll('"', "'")}">Texto</span>`), /font-family:/);
+});
 
 test('canvas coordinates round-trip as versioned JSON and render as desktop percentages', () => {
   const box = { version: 1, x: 450, y: 16, width: 360, height: 220, fit: 'contain', mobileWidth: 85 };

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { PGlite } from '@electric-sql/pglite';
 import { articleHtml } from '../server/blog-html.mjs';
+import { editorialFonts, editorialFontStylesheet } from '../src/features/blog/editorial-fonts.mjs';
 
 const base = 'http://127.0.0.1:4178';
 const artifacts = process.env.BLOG_CANVAS_ARTIFACTS;
@@ -78,7 +79,7 @@ async function installFixture(context) {
   });
   await context.route(`${base}/article-static`, async route => {
     const saved = (await read()).find(article => article.id === 2);
-    const template = '<!doctype html><html lang="pt-BR"><head><title>Blog</title><link rel="stylesheet" href="/src/features/blog/blog.css?direct"><link rel="stylesheet" href="/src/styles.css?direct"></head><body><div id="root"></div></body></html>';
+    const template = `<!doctype html><html lang="pt-BR"><head><title>Blog</title><link rel="stylesheet" href="${editorialFontStylesheet.replaceAll('&', '&amp;')}"><link rel="stylesheet" href="/src/features/blog/blog.css?direct"><link rel="stylesheet" href="/src/styles.css?direct"></head><body><div id="root"></div></body></html>`;
     await route.fulfill({ contentType: 'text/html; charset=utf-8', body: articleHtml(template, saved) });
   });
 }
@@ -164,12 +165,63 @@ try {
   await drag(right, -490, 0);
   await expect(page.getByLabel('Largura (px)', { exact: true })).toHaveValue('410');
   const editor = page.getByRole('textbox', { name: 'Conteúdo do bloco de texto' });
+  const toolbar = page.getByRole('group', { name: 'Formatação de texto' });
+  const scrollArea = page.locator('.cms-rich-edit-area');
+  await editor.fill(Array.from({ length: 55 }, (_, index) => `Parágrafo editorial ${index + 1}`).join('\n'));
+  await toolbar.scrollIntoViewIfNeeded();
+  const toolbarY = (await toolbar.boundingBox()).y;
+  const offset = await scrollArea.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  });
+  assert.ok(offset > 0);
+  assert.equal((await toolbar.boundingBox()).y, toolbarY);
+
+  await editor.fill('Antes seleção depois');
+  await editor.press('Home');
+  for (let index = 0; index < 6; index++) await editor.press('ArrowRight');
+  for (let index = 0; index < 7; index++) await editor.press('Shift+ArrowRight');
+  await toolbar.getByRole('button', { name: 'Hiperlink', exact: true }).click();
+  const insert = page.getByRole('dialog', { name: 'Inserir hiperlink' });
+  const url = insert.getByRole('textbox', { name: 'Endereço do link' });
+  await expect(url).toBeFocused();
+  await url.fill('javascript:alert(1)');
+  await insert.getByRole('button', { name: 'Aplicar link' }).click();
+  await expect(insert.getByRole('alert')).toContainText('http:// ou https://');
+  await url.fill('https://example.com/primeiro');
+  await url.press('Enter');
+  await expect(editor.locator('a')).toHaveText('seleção');
+  await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/primeiro');
+
+  await editor.locator('a').dblclick();
+  await toolbar.getByRole('button', { name: 'Hiperlink', exact: true }).click();
+  const editLink = page.getByRole('dialog', { name: 'Editar hiperlink' });
+  await expect(editLink.getByRole('textbox', { name: 'Endereço do link' })).toHaveValue('https://example.com/primeiro');
+  await editLink.getByRole('button', { name: 'Remover link' }).click();
+  await expect(editor.locator('a')).toHaveCount(0);
+  await expect(editor).toHaveText('Antes seleção depois');
+
+  await editor.fill('');
+  await editor.click();
+  await editor.press('Control+k');
+  await expect(insert.getByLabel('Texto do link (opcional)')).toBeVisible();
+  await insert.getByRole('textbox', { name: 'Endereço do link' }).fill('https://example.com/novo');
+  await insert.getByLabel('Texto do link (opcional)').fill('Novo link');
+  await insert.getByRole('button', { name: 'Aplicar link' }).click();
+  await expect(editor.locator('a')).toHaveText('Novo link');
+  await expect(editor.locator('a')).toHaveAttribute('href', 'https://example.com/novo');
+  console.log('PASS barra fixa durante a rolagem, hiperlink na seleção, validação, remoção e inserção pelo teclado');
+
   await editor.fill('Histórias que atravessam gerações. Uma conversa sobre literatura, memória e as autoras que abriram espaço para novas vozes.');
   await editor.press('Control+a');
   await page.getByLabel('Alinhamento do texto').selectOption('center');
   await expect(stage.locator('p')).toHaveCSS('text-align', 'center');
   await page.getByLabel('Alinhamento do texto').selectOption('justify');
-  await page.getByLabel('Fonte', { exact: true }).selectOption('Playfair Display');
+  const fontMenu = page.getByLabel('Fonte', { exact: true });
+  await expect(fontMenu.locator('option')).toHaveCount(editorialFonts.length + 1);
+  const fontLink = await page.locator('head link[rel="stylesheet"][href*="family=Alegreya"]').getAttribute('href');
+  assert.equal(fontLink, editorialFontStylesheet);
+  await fontMenu.selectOption('Lora');
   await page.getByLabel('Tamanho do texto').selectOption('21px');
   await page.getByLabel('Peso', { exact: true }).selectOption('700');
   await page.getByLabel('Cor do texto').fill('#56132f');
@@ -183,6 +235,12 @@ try {
   await expect(stage.locator('p span')).toHaveCSS('font-size', '21px');
   await expect(stage.locator('p span')).toHaveCSS('font-weight', '700');
   await expect(stage.locator('u')).toBeVisible();
+  await editor.press('Control+a');
+  await toolbar.getByRole('button', { name: 'Hiperlink', exact: true }).click();
+  const articleLink = page.getByRole('dialog', { name: /(?:Inserir|Editar) hiperlink/ });
+  await articleLink.getByRole('textbox', { name: 'Endereço do link' }).fill('https://example.com/materia');
+  await articleLink.getByRole('button', { name: 'Aplicar link' }).click();
+  await expect(stage.locator('a')).toHaveAttribute('href', 'https://example.com/materia');
   await textLayer.click();
   await drag(page.getByRole('button', { name: 'Redimensionar Texto, inferior', exact: true }), 0, 58);
   assert.ok(Number(await page.getByLabel('Altura (px)', { exact: true }).inputValue()) > 130);
@@ -227,7 +285,12 @@ try {
   await page.getByRole('button', { name: 'Grade', exact: true }).click();
   await stage.click({ position: { x: 895, y: 405 } });
   await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(async () => {
+    const faces = await document.fonts.load('700 21px Lora', 'Literatura sáfica');
+    return faces.some(face => face.status === 'loaded');
+  }), 'Lora is loaded as a web font');
   const editorLayout = await layout(stage);
+  assert.equal(editorLayout.span[0], 'Lora');
   assert.deepEqual(editorLayout.blocks.slice(0, 2).map(([x, y, w]) => [x, y, w]), [[0, 0, 410], [472, 0, 382]]);
   assert.deepEqual(editorLayout.text, ['justify', '25.5px', '8px', '16px', 'rgb(255, 248, 251)']);
   assert.deepEqual(editorLayout.span.slice(1), ['21px', '700', '0.5px', 'rgb(86, 19, 47)']);
@@ -244,6 +307,7 @@ try {
   const dialog = page.getByRole('dialog', { name: 'Prévia do rascunho' });
   await expect(dialog).toBeVisible();
   assert.deepEqual(await layout(publicLayout), editorLayout);
+  await expect(publicLayout.locator('a[href="https://example.com/materia"]')).toHaveCount(1);
   await capture(publicLayout, '05-previa-desktop.png');
   const responsive = {};
   for (const mode of ['Tablet', 'Mobile']) {
@@ -260,13 +324,15 @@ try {
   const saved = (await read()).find(article => article.id === 2);
   assert.equal(saved.status, 'Rascunho');
   assert.deepEqual(saved.blocks[1].box, { version: 1, x: 472, y: 0, width: 382, height: 200 });
+  assert.match(saved.blocks[0].content, /href="https:\/\/example\.com\/materia"/);
   await page.reload();
   await page.getByRole('button', { name: saved.title, exact: true }).click();
   await expect(stage).toBeVisible();
   assert.deepEqual(await layout(stage), editorLayout);
+  await expect(stage.locator('a[href="https://example.com/materia"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Selecionar Texto no canvas' }).click();
   await page.getByRole('textbox', { name: 'Conteúdo do bloco de texto' }).press('Control+a');
-  await expect(page.getByLabel('Fonte', { exact: true })).toHaveValue('Playfair Display');
+  await expect(page.getByLabel('Fonte', { exact: true })).toHaveValue('Lora');
   await expect(page.getByLabel('Tamanho do texto')).toHaveValue('21px');
   await expect(page.getByLabel('Alinhamento do texto')).toHaveValue('justify');
   await page.getByRole('button', { name: 'Editar texto no canvas' }).click();
@@ -282,6 +348,7 @@ try {
   await expect(page.getByRole('heading', { name: saved.title })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   assert.deepEqual(await layout(publicLayout), editorLayout);
+  await expect(publicLayout.locator('a[href="https://example.com/materia"]')).toHaveCount(1);
   await capture(publicLayout, '06-publicacao-desktop.png');
   for (const [mode, width] of [['Tablet', 768], ['Mobile', 390]]) {
     await page.setViewportSize({ width, height: 1000 });

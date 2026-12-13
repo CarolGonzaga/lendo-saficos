@@ -1,3 +1,5 @@
+import { editorialFontPattern } from './editorial-fonts.mjs';
+
 export const richTags = ['p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'code', 'pre', 'hr',
   'span', 'font', 'a', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote'];
 
@@ -12,7 +14,7 @@ export const richStyles = {
   color: colors,
   'background-color': colors,
   'font-size': [length],
-  'font-family': [/^(?:["']?(?:DM Sans|Playfair Display)["']?(?:\s*,\s*(?:serif|sans-serif))?|serif|sans-serif)$/i],
+  'font-family': [editorialFontPattern],
   'font-weight': [/^(?:normal|bold|[1-9]00)$/i],
   'text-align': [/^(?:left|right|center|justify)$/i],
   'line-height': [/^(?:[0-4](?:\.\d+)?|5)$/, length],
