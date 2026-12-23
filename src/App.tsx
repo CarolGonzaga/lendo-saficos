@@ -7,9 +7,11 @@ import type { Article, ArticleBlock } from "./features/blog/types";
 import { HomeEditorial } from "./HomeEditorial";
 import { getHomeArticles } from "./features/blog/services";
 import { BlogPage } from "./features/blog/BlogPage";
+import { surveyDescription, surveyHost, surveyPath, surveyTitle, surveyUrl } from "./features/survey/questions";
 import "./features/blog/blog.css";
 
 const BlogAdminPage = lazy(() => import("./features/blog/admin/BlogAdminPage").then(module => ({ default: module.BlogAdminPage })));
+const SurveyPage = lazy(() => import("./features/survey/SurveyPage"));
 
 const kindleTemplate: ArticleBlock[] = [
   {
@@ -249,6 +251,7 @@ type SeoMetadataProps = {
   image?: string;
   type?: "website" | "article";
   noindex?: boolean;
+  canonicalUrl?: string;
 };
 
 function SeoMetadata({
@@ -258,10 +261,11 @@ function SeoMetadata({
   image = "/images/5.jpeg",
   type = "website",
   noindex = false,
+  canonicalUrl,
 }: SeoMetadataProps) {
   useEffect(() => {
     const baseUrl = "https://www.lendosaficos.com.br";
-    const url = `${baseUrl}${path}`;
+    const url = canonicalUrl || `${baseUrl}${path}`;
     const imageUrl = image.startsWith("http")
       ? image
       : `${baseUrl}${image}`;
@@ -350,6 +354,7 @@ function SeoMetadata({
     image,
     type,
     noindex,
+    canonicalUrl,
   ]);
 
   return null;
@@ -446,6 +451,8 @@ function AdminPasswordSetup() {
   return <><SeoMetadata title="Definir senha | Lendo Sáficos" description="Acesso ao painel editorial." path="/admin/accept-invite" noindex /><Header /><main className="login-page"><form className="login-card" onSubmit={event => void save(event)}><img src="/site-assets/lendo-saficos-logo.png" alt="Lendo Sáficos" /><p className="eyebrow">Equipe editorial</p><h1>Definir senha</h1><p>Crie sua senha para acessar o painel nas próximas visitas.</p><label>Nova senha<input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} /></label><label>Confirmar senha<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={event => setConfirm(event.target.value)} /></label><button className="button button-primary" disabled={busy}>Salvar senha</button>{message && <small role="alert">{message}</small>}</form></main><Footer /></>;
 }
 function App() {
+  const pathname = window.location.pathname.replace(/\/$/, "");
+  const isSurvey = pathname === surveyPath || (pathname === "" && window.location.hostname === surveyHost);
   const [articles, setArticles] = useState<Article[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -462,6 +469,7 @@ function App() {
     setIsAdmin(Boolean(data));
   };
   useEffect(() => {
+    if (isSurvey) return;
     if (!window.location.pathname.startsWith("/blog") && !window.location.pathname.startsWith("/admin")) {
       void getHomeArticles().then(setArticles).catch(() => setArticles([]));
     }
@@ -477,7 +485,7 @@ function App() {
       },
     );
     return () => listener.subscription.unsubscribe();
-  }, []);
+  }, [isSurvey]);
   useEffect(() => {
     // O site principal não usa PWA. Remove somente um SW antigo da raiz,
     // que pode interceptar requisições do painel com cache incompatível.
@@ -527,6 +535,8 @@ function App() {
     );
   if (window.location.pathname.startsWith("/blog"))
     return <BlogPage header={<Header />} footer={<Footer />} />;
+  if (isSurvey)
+    return <><SeoMetadata title={surveyTitle} description={surveyDescription} path={surveyPath} canonicalUrl={surveyUrl} /><Suspense fallback={<main className="wrap"><p role="status">Carregando pesquisa…</p></main>}><SurveyPage /></Suspense></>;
   return <Home articles={articles} />;
 }
 export default App;

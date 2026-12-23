@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "dist",
   "headers": [
     {
       "source": "/admin",
@@ -66,6 +67,15 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "formulario.lendosaficos.com.br" }],
+      "destination": "/survey-shell.html"
+    },
+    {
+      "source": "/pesquisa-2027",
+      "destination": "/survey-shell.html"
+    },
     {
       "source": "/blog",
       "destination": "/api/blog-index"

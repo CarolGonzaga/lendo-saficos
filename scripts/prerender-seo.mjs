@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { loadEnv } from "vite";
+import { surveyDescription, surveyPath, surveyTitle, surveyUrl } from "../src/features/survey/questions.ts";
 
 const ROOT = process.cwd();
 const DIST = path.join(ROOT, "dist");
@@ -140,9 +141,10 @@ function applySeo(
         path: pathname,
         image = "/images/5.jpeg",
         type = "website",
+        canonicalUrl,
     }
 ) {
-    const url = `${BASE_URL}${pathname}`;
+    const url = canonicalUrl || `${BASE_URL}${pathname}`;
     const imageUrl = absoluteUrl(image);
 
     let html = template;
@@ -404,6 +406,12 @@ async function main() {
     );
 
     await writeFile(path.join(DIST, "blog-shell.html"), template, "utf8");
+    await writeFile(path.join(DIST, "survey-shell.html"), applySeo(template, {
+        title: surveyTitle,
+        description: surveyDescription,
+        path: surveyPath,
+        canonicalUrl: surveyUrl,
+    }), "utf8");
     if (!supabase) return;
 
     const { data, error } = await supabase
