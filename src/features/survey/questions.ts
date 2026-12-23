@@ -69,7 +69,7 @@ export const ageRanges = ageOptions;
 export const otherOption = 'Outros';
 export const surveyPath = '/pesquisa-2027';
 export const surveyHost = 'formulario.lendosaficos.com.br';
-export const surveyUrl = 'https://' + surveyHost;
+export const surveyUrl = 'https://' + surveyHost + surveyPath;
 export const surveyTitle = 'Pesquisa de público 2027 | Lendo Sáficos';
 export const surveyDescription = 'Conte como você lê e ajude a planejar o Lendo Sáficos para 2027.';
 export const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/i;

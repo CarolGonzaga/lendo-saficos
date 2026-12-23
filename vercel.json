@@ -66,12 +66,15 @@
       ]
     }
   ],
-  "rewrites": [
+  "redirects": [
     {
       "source": "/",
       "has": [{ "type": "host", "value": "formulario.lendosaficos.com.br" }],
-      "destination": "/survey-shell.html"
-    },
+      "destination": "/pesquisa-2027",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
     {
       "source": "/pesquisa-2027",
       "destination": "/survey-shell.html"
