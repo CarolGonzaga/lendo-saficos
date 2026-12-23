@@ -3,8 +3,9 @@ import { supabase } from '../../lib/supabase';
 import { choiceQuestions, states } from './questions';
 import { sourceLabel } from './source';
 import { surveyCsvCell, surveyDateTime, surveyQuestionLabel } from './reportFormatting';
+import { surveyNumber, surveyPercent, surveyShare } from './surveyDashboardData';
+import type { SurveyFilters } from './surveyDashboardData';
 
-export type SurveyFilters = Record<string, string>;
 const crossQuestions = [...choiceQuestions, { id: 'state', options: states }];
 
 type Counts = Record<string, Record<string, number>>;
@@ -72,45 +73,58 @@ export function SurveyExports() {
   }
 
   return (
-    <section className="survey-result-card" aria-labelledby="survey-exports">
-      <h2 id="survey-exports">Exportações</h2>
-      <div className="survey-filter-actions">
-        <button className="survey-button survey-secondary" type="button" disabled={busy} onClick={() => void download(false)}>Todas as respostas (CSV)</button>
-        <button className="survey-button survey-secondary" type="button" disabled={busy} onClick={() => void download(true)}>E-mails autorizados (CSV)</button>
+    <details className="survey-export-menu">
+      <summary className="survey-button survey-secondary">Exportar <span aria-hidden="true">⌄</span></summary>
+      <div className="survey-export-options">
+        <button type="button" disabled={busy} onClick={() => void download(false)}>Todas as respostas (CSV)</button>
+        <button type="button" disabled={busy} onClick={() => void download(true)}>E-mails autorizados (CSV)</button>
+        {busy && <p role="status">Preparando arquivo…</p>}
+        {error && <p className="survey-error" role="alert">{error}</p>}
       </div>
-      {busy && <p role="status">Preparando arquivo…</p>}
-      {error && <p className="survey-error" role="alert">{error}</p>}
-    </section>
+    </details>
   );
 }
 
 export function SurveyContacts() {
-  const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<{ page: number; data: ContactPage | null } | null>(null);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (!open || !supabase) return;
+    if (!supabase) return;
     const request = new AbortController();
     void supabase.rpc('audience_survey_contacts_2027', { contact_page: page })
       .abortSignal(request.signal).then(({ data, error }) => {
         if (!request.signal.aborted) setResult({ page, data: error ? null : data });
       });
     return () => request.abort();
-  }, [open, page, revision]);
+  }, [page, revision]);
+
+  const [detailEmail, setDetailEmail] = useState('');
+  const [detailRows, setDetailRows] = useState<ExportResponse[] | null>();
+  const [detailRevision, setDetailRevision] = useState(0);
+  const needsDetails = Boolean(detailEmail) && detailRows === undefined;
+
+  useEffect(() => {
+    if (!needsDetails || !supabase) return;
+    const controller = new AbortController();
+    void supabase.rpc('audience_survey_export_2027', { communications_only: false })
+      .abortSignal(controller.signal).then(({ data, error }) => {
+        if (!controller.signal.aborted) setDetailRows(error ? null : data);
+      });
+    return () => controller.abort();
+  }, [needsDetails, detailRevision]);
 
   const current = result?.page === page ? result : null;
   const data = current?.data;
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
+  const individual = detailRows?.find(item => item.email === detailEmail);
 
   return (
-    <details className="survey-result-card survey-contacts" onToggle={event => {
-      setOpen(event.currentTarget.open);
-      if (!event.currentTarget.open) setResult(null);
-    }}>
-      <summary>E-mails das participantes</summary>
-      {open && (!current ? <p role="status">Carregando e-mails…</p> : !data ? (
+    <section className="survey-dash-card survey-contacts" aria-labelledby="survey-contacts-title">
+      <header className="survey-card-heading"><h3 id="survey-contacts-title">E-mails das participantes</h3>{data && <span className="survey-sample">{surveyNumber.format(data.total)} no total</span>}</header>
+      <p className="survey-chart-note">A lista de participantes inclui todos os envios da pesquisa.</p>
+      {!current ? <p role="status">Carregando e-mails…</p> : !data ? (
         <>
           <p className="survey-error" role="alert">Não foi possível carregar os e-mails.</p>
           <button className="survey-button survey-secondary" type="button" onClick={() => { setResult(null); setRevision(count => count + 1); }}>Tentar novamente</button>
@@ -119,7 +133,7 @@ export function SurveyContacts() {
         <>
           <div className="survey-table-scroll" role="region" aria-label="Lista de e-mails das participantes" tabIndex={0}>
             <table className="survey-table">
-              <thead><tr><th scope="col">E-mail</th><th scope="col">Enviado em (Brasília)</th><th scope="col">Origem</th><th scope="col">Comunicados</th></tr></thead>
+              <thead><tr><th scope="col">E-mail</th><th scope="col">Enviado em (Brasília)</th><th scope="col">Origem</th><th scope="col">Comunicados</th><th scope="col">Resposta</th></tr></thead>
               <tbody>
                 {data.contacts.map(item => (
                   <tr key={item.email}>
@@ -127,6 +141,7 @@ export function SurveyContacts() {
                     <td><time dateTime={item.submitted_at}>{surveyDateTime.format(new Date(item.submitted_at))}</time></td>
                     <td>{sourceLabel(item.source)}</td>
                     <td>{item.consented_at ? 'Autorizados' : 'Sem autorização'}</td>
+                    <td><button className="survey-dash-link" type="button" aria-expanded={detailEmail === item.email} aria-controls="survey-individual-detail" onClick={() => setDetailEmail(currentEmail => currentEmail === item.email ? '' : item.email)}>{detailEmail === item.email ? 'Fechar' : 'Ver resposta'}</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -134,18 +149,36 @@ export function SurveyContacts() {
           </div>
           {pages > 1 && (
             <nav className="survey-open-pagination" aria-label="Páginas de e-mails">
-              <button className="survey-button survey-secondary" type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
+              <button className="survey-button survey-secondary" type="button" disabled={page <= 1} onClick={() => { setDetailEmail(''); setPage(page - 1); }}>Anterior</button>
               <span>Página {page} de {pages}</span>
-              <button className="survey-button survey-secondary" type="button" disabled={page >= pages} onClick={() => setPage(page + 1)}>Próxima</button>
+              <button className="survey-button survey-secondary" type="button" disabled={page >= pages} onClick={() => { setDetailEmail(''); setPage(page + 1); }}>Próxima</button>
             </nav>
           )}
         </>
-      ) : <p>Nenhum e-mail cadastrado.</p>)}
-    </details>
+      ) : <p>Nenhum e-mail cadastrado.</p>}
+      <div id="survey-individual-detail" className="survey-individual-detail" hidden={!detailEmail}>
+        {detailEmail && (detailRows === undefined ? <p role="status">Carregando resposta…</p> : detailRows === null ? (
+          <div role="alert"><p className="survey-error">Não foi possível carregar a resposta.</p>
+            <button className="survey-dash-link" type="button" onClick={() => { setDetailRows(undefined); setDetailRevision(value => value + 1); }}>Tentar novamente</button></div>
+        ) : individual ? (
+          <>
+            <h4>{detailEmail}</h4>
+            <dl>
+              <div><dt>Estado</dt><dd>{individual.state || 'Sem resposta'}</dd></div>
+              <div><dt>Cidade</dt><dd>{individual.city || 'Sem resposta'}</dd></div>
+              {choiceQuestions.map(question => (
+                <div key={question.id}><dt>{surveyQuestionLabel(question.id)}</dt><dd>{(individual.answers[question.id] || []).join(', ') || 'Sem resposta'}{individual.other[question.id] && <span> · {individual.other[question.id]}</span>}</dd></div>
+              ))}
+              <div><dt>Sugestão para 2027</dt><dd>{individual.suggestion || 'Sem resposta'}</dd></div>
+            </dl>
+          </>
+        ) : <p>Esta resposta não está disponível.</p>)}
+      </div>
+    </section>
   );
 }
 
-export function SurveyCrossTab({ filters }: { filters: SurveyFilters }) {
+export function SurveyCrossTab({ filters, sample }: { filters: SurveyFilters; sample: number }) {
   const [row, setRow] = useState('age');
   const [column, setColumn] = useState('books');
   const [request, setRequest] = useState<{ row: string; column: string } | null>(null);
@@ -166,10 +199,13 @@ export function SurveyCrossTab({ filters }: { filters: SurveyFilters }) {
   const cells = current?.cells;
   const rows = crossQuestions.find(question => question.id === current?.request.row)?.options || [];
   const columns = crossQuestions.find(question => question.id === current?.request.column)?.options || [];
+  const maximum = Object.values(cells || {}).reduce(
+    (max, values) => Math.max(max, ...Object.values(values)), 1,
+  );
 
   return (
-    <section className="survey-result-card survey-cross" aria-labelledby="survey-cross-title">
-      <h2 id="survey-cross-title">Cruzar respostas</h2>
+    <section className="survey-dash-card survey-cross" aria-labelledby="survey-cross-title">
+      <header className="survey-card-heading"><h3 id="survey-cross-title">Cruzar respostas</h3><span className="survey-sample">n = {surveyNumber.format(sample)}</span></header>
       <form className="survey-cross-controls" onSubmit={event => { event.preventDefault(); setRequest({ row, column }); }}>
         <div className="survey-field">
           <label htmlFor="survey-cross-row">Pergunta nas linhas</label>
@@ -190,14 +226,17 @@ export function SurveyCrossTab({ filters }: { filters: SurveyFilters }) {
         <p className="survey-error" role="alert">Não foi possível calcular o cruzamento. Tente novamente.</p>
       ) : Object.keys(cells).length ? (
         <>
-          <p className="survey-chart-note">Cada célula conta as participantes que marcaram as duas alternativas no recorte atual. Uma resposta pode aparecer em várias células.</p>
+          <p className="survey-chart-note">Cada célula mostra quantas participantes marcaram as duas alternativas e o percentual no recorte. Uma participante pode aparecer em várias células.</p>
           <div className="survey-table-scroll" role="region" aria-label="Cruzamento de respostas" tabIndex={0}>
             <table className="survey-table survey-cross-table">
               <caption>{surveyQuestionLabel(current.request.row)} × {surveyQuestionLabel(current.request.column)}</caption>
               <thead><tr><th scope="col">{surveyQuestionLabel(current.request.row)}</th>{columns.map(value => <th key={value} scope="col">{value}</th>)}</tr></thead>
               <tbody>
                 {rows.map(value => (
-                  <tr key={value}><th scope="row">{value}</th>{columns.map(option => <td key={option}>{cells[value]?.[option] || 0}</td>)}</tr>
+                  <tr key={value}><th scope="row">{value}</th>{columns.map(option => {
+                    const count = cells[value]?.[option] || 0;
+                    return <td key={option} className="survey-heat-cell" style={{ backgroundColor: count ? 'color-mix(in srgb, #cb8ca8 ' + (20 + 65 * count / maximum) + '%, #fbf7f5)' : undefined }}><strong>{surveyNumber.format(count)}</strong><small>{surveyPercent.format(surveyShare(count, sample))}</small></td>;
+                  })}</tr>
                 ))}
               </tbody>
             </table>
